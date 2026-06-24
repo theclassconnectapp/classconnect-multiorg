@@ -82,11 +82,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
 /// effect for tactile feedback. Use instead of a bare GestureDetector/
 /// InkWell when you want the press itself to feel responsive.
 class PressableScale extends StatefulWidget {
-  const PressableScale({
-    super.key,
-    required this.child,
-    required this.onTap,
-  });
+  const PressableScale({super.key, required this.child, required this.onTap});
 
   final Widget child;
   final VoidCallback? onTap;
@@ -142,10 +138,6 @@ class StaggeredListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final int cappedIndex = index > 10 ? 10 : index;
     final Duration delay = Motion.listItemStagger * cappedIndex;
-    return FadeSlideIn(
-      delay: delay,
-      duration: Motion.listItem,
-      child: child,
-    );
+    return FadeSlideIn(delay: delay, duration: Motion.listItem, child: child);
   }
 }

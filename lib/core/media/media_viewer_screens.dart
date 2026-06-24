@@ -144,10 +144,7 @@ class _VideoViewerScreenState extends State<VideoViewerScreen>
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 16),
-            Text(
-              'Loading video…',
-              style: TextStyle(color: Colors.white70),
-            ),
+            Text('Loading video…', style: TextStyle(color: Colors.white70)),
           ],
         ),
       ),
@@ -185,10 +182,7 @@ class _VideoViewerScreenState extends State<VideoViewerScreen>
                 style: const TextStyle(color: Colors.white60),
               ),
               const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _init,
-                child: const Text('Try again'),
-              ),
+              FilledButton(onPressed: _init, child: const Text('Try again')),
             ],
           ),
         ),

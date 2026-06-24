@@ -5,15 +5,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/animation/motion.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../bootstrap/presentation/screens/bootstrap_gate.dart';
 import '../../../college/presentation/screens/platform_pick_screen.dart';
 import '../../../college/domain/repositories/college_repository.dart'
     as college_domain;
 import '../../../dashboard/presentation/screens/welcome_screen.dart';
-import '../../../dashboard/presentation/screens/student_home_screen.dart';
 import '../../../tuition/presentation/screens/home_shell.dart';
-import '../../../dashboard/presentation/screens/advisor_home_screen.dart';
-import '../../../dashboard/presentation/screens/hod_home_screen.dart';
-import '../../../dashboard/presentation/screens/sub_teacher_home_screen.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/user_repository.dart';
@@ -78,26 +75,13 @@ class AuthGate extends StatelessWidget {
               onDone: () => context.read<AuthCubit>().welcomeSeen(),
             );
           }
-          // Returning user → straight to their dashboard.
-          return _dashboardFor(state.user);
+          // Returning user → load MultiOrg bootstrap before entering workspace.
+          return BootstrapGate(user: state.user);
         }
 
         return const SplashScreen();
       },
     );
-  }
-
-  static Widget _dashboardFor(AppUser user) {
-    switch (user.role) {
-      case UserRole.student:
-        return StudentHomeScreen(user: user);
-      case UserRole.advisor:
-        return AdvisorHomeScreen(user: user);
-      case UserRole.hod:
-        return HodHomeScreen(user: user);
-      case UserRole.subjectTeacher:
-        return SubTeacherHomeScreen(user: user);
-    }
   }
 }
 
@@ -314,11 +298,7 @@ class _GoogleSignInButtonState extends State<_GoogleSignInButton> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(
-              'assets/icons/google_g.png',
-              width: 22,
-              height: 22,
-            ),
+            Image.asset('assets/icons/google_g.png', width: 22, height: 22),
             const SizedBox(width: 12),
             Text(
               'Continue with Google',

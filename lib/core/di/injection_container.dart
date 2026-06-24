@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,11 +12,25 @@ import '../../features/auth/domain/usecases/verify_role_code.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/ai/data/repositories/ai_repository_impl.dart';
 import '../../features/ai/domain/repositories/ai_repository.dart';
+import '../../features/bootstrap/data/repositories/bootstrap_repository_impl.dart';
+import '../../features/bootstrap/domain/repositories/bootstrap_repository.dart';
+import '../../features/bootstrap/presentation/cubit/bootstrap_cubit.dart';
 import '../../features/college/data/repositories/college_repository_impl.dart';
 import '../../features/college/domain/repositories/college_repository.dart'
     as college_domain;
 import '../../features/groups/data/repositories/group_repository_impl.dart';
 import '../../features/groups/domain/repositories/group_repository.dart';
+import '../../features/members/data/datasources/member_remote_data_source.dart';
+import '../../features/members/data/repositories/member_repository_impl.dart';
+import '../../features/members/domain/repositories/member_repository.dart';
+import '../../features/organization/data/datasources/firebase_organization_remote_data_source.dart';
+import '../../features/organization/data/datasources/organization_remote_data_source.dart';
+import '../../features/organization/data/repositories/organization_repository_impl.dart';
+import '../../features/organization/domain/repositories/organization_repository.dart';
+import '../../features/structure/data/datasources/structure_remote_data_source.dart';
+import '../../features/structure/data/repositories/structure_repository_impl.dart';
+import '../../features/structure/domain/repositories/structure_repository.dart';
+import '../context/active_organization_cubit.dart';
 import '../network/api_client.dart';
 import '../presentation/controllers/theme_cubit.dart';
 import '../services/local_storage_service.dart';
@@ -36,6 +51,80 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<college_domain.CollegeRepository>(
     () => CollegeRepositoryImpl(apiClient: sl<ApiClient>()),
   );
+  if (!sl.isRegistered<FirebaseFirestore>()) {
+    sl.registerLazySingleton<FirebaseFirestore>(
+      () => FirebaseFirestore.instance,
+    );
+  }
+  if (!sl.isRegistered<OrganizationRemoteDataSource>()) {
+    sl.registerLazySingleton<OrganizationRemoteDataSource>(
+      () => FirebaseOrganizationRemoteDataSource(
+        firestore: sl<FirebaseFirestore>(),
+      ),
+    );
+  }
+  if (!sl.isRegistered<OrganizationRepository>()) {
+    sl.registerLazySingleton<OrganizationRepository>(
+      () => OrganizationRepositoryImpl(
+        remoteDataSource: sl<OrganizationRemoteDataSource>(),
+      ),
+    );
+  }
+  if (!sl.isRegistered<BootstrapRepository>()) {
+    sl.registerLazySingleton<BootstrapRepository>(
+      () => BootstrapRepositoryImpl(
+        userRepository: sl<UserRepository>(),
+        organizationRepository: sl<OrganizationRepository>(),
+      ),
+    );
+  }
+  if (!sl.isRegistered<BootstrapCubit>()) {
+    sl.registerFactory<BootstrapCubit>(
+      () => BootstrapCubit(bootstrapRepository: sl<BootstrapRepository>()),
+    );
+  }
+  if (!sl.isRegistered<ActiveOrganizationCubit>()) {
+    sl.registerLazySingleton<ActiveOrganizationCubit>(
+      () => ActiveOrganizationCubit(storage: sl<LocalStorageService>()),
+    );
+  }
+  if (!sl.isRegistered<StructureRemoteDataSource>()) {
+    sl.registerLazySingleton<StructureRemoteDataSource>(
+      () => ApiStructureRemoteDataSource(apiClient: sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<StructureRepository>()) {
+    sl.registerLazySingleton<StructureRepository>(
+      () => StructureRepositoryImpl(
+        remoteDataSource: sl<StructureRemoteDataSource>(),
+      ),
+    );
+  }
+  if (!sl.isRegistered<MemberRemoteDataSource>()) {
+    sl.registerLazySingleton<MemberRemoteDataSource>(
+      () => ApiMemberRemoteDataSource(apiClient: sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<MemberRepository>()) {
+    sl.registerLazySingleton<MemberRepository>(
+      () =>
+          MemberRepositoryImpl(remoteDataSource: sl<MemberRemoteDataSource>()),
+    );
+  }
+  if (!sl.isRegistered<InvitationRemoteDataSource>()) {
+    sl.registerLazySingleton<InvitationRemoteDataSource>(
+      () => ApiInvitationRemoteDataSource(apiClient: sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<InvitationRepository>()) {
+    sl.registerLazySingleton<InvitationRepository>(
+      () => InvitationRepositoryImpl(
+        remoteDataSource: sl<InvitationRemoteDataSource>(),
+      ),
+    );
+  }
+  // TODO: Register OrganizationCubit here when the organization presentation
+  // layer is connected to the app flow.
   sl.registerLazySingleton<AuthRemoteDataSource>(() => AuthRemoteDataSource());
   sl.registerLazySingleton<AuthLocalDataSource>(() => AuthLocalDataSource());
   sl.registerLazySingleton<AuthRepository>(

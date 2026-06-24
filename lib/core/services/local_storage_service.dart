@@ -5,6 +5,7 @@ class LocalStorageService {
   static const String _keyThemeMode = 'theme_mode';
   static const String _keyCollegeId = 'college_id';
   static const String _keyAccessCode = 'access_code';
+  static const String _keyActiveMembershipPrefix = 'active_membership_';
 
   Future<void> setOnboardingComplete(bool value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -44,6 +45,24 @@ class LocalStorageService {
   Future<String?> getAccessCode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyAccessCode);
+  }
+
+  Future<void> saveActiveMembershipId(
+    String userId,
+    String membershipId,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_keyActiveMembershipPrefix$userId', membershipId);
+  }
+
+  Future<String?> getActiveMembershipId(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('$_keyActiveMembershipPrefix$userId');
+  }
+
+  Future<void> clearActiveMembershipId(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('$_keyActiveMembershipPrefix$userId');
   }
 
   Future<void> clearAll() async {
