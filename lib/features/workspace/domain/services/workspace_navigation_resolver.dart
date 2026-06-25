@@ -1,5 +1,6 @@
 import '../../../../core/config/organization_terminology.dart';
 import '../../../../core/context/organization_context.dart';
+import '../../../groups/domain/services/group_permission_resolver.dart';
 import '../../../members/domain/services/member_permission_resolver.dart';
 import '../../../structure/domain/services/structure_permission_resolver.dart';
 import '../entities/navigation_item.dart';
@@ -13,6 +14,8 @@ class WorkspaceNavigationResolver {
       StructurePermissionResolver();
   static const MemberPermissionResolver _memberPermissions =
       MemberPermissionResolver();
+  static const GroupPermissionResolver _groupPermissions =
+      GroupPermissionResolver();
   static const OrganizationTerminologyResolver _terminology =
       OrganizationTerminologyResolver();
 
@@ -23,7 +26,7 @@ class WorkspaceNavigationResolver {
         label: 'Home',
         iconName: 'home',
       ),
-      if (context.features.groupsEnabled)
+      if (_groupPermissions.resolve(context).canViewGroups)
         const NavigationItem(
           id: WorkspaceNavigationIds.groups,
           label: 'Groups',

@@ -41,7 +41,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
   @override
   void initState() {
     super.initState();
-    _cubit = sl<BootstrapCubit>()..load(widget.user.uid);
+    _cubit = sl<BootstrapCubit>()..load(widget.user);
     _activeOrganizationCubit = sl<ActiveOrganizationCubit>();
   }
 
@@ -51,7 +51,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
     if (oldWidget.user.uid != widget.user.uid) {
       _activeOrganizationCubit.clear();
       _lastActivationKey = null;
-      _cubit.load(widget.user.uid);
+      _cubit.load(widget.user);
     }
   }
 
@@ -62,7 +62,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
   }
 
   void _retry() {
-    _cubit.load(widget.user.uid);
+    _cubit.load(widget.user);
   }
 
   @override
@@ -218,7 +218,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
     }
 
     _lastActivationKey = null;
-    await _cubit.load(widget.user.uid);
+    await _cubit.load(widget.user);
   }
 }
 

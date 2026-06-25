@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 
@@ -56,6 +57,17 @@ Future<void> initDependencies() async {
       () => FirebaseFirestore.instance,
     );
   }
+  if (!sl.isRegistered<FirebaseStorage>()) {
+    sl.registerLazySingleton<FirebaseStorage>(() => FirebaseStorage.instance);
+  }
+  if (!sl.isRegistered<GroupRepositoryFactory>()) {
+    sl.registerLazySingleton<GroupRepositoryFactory>(
+      () => FirebaseGroupRepositoryFactory(
+        firestore: sl<FirebaseFirestore>(),
+        storage: sl<FirebaseStorage>(),
+      ),
+    );
+  }
   if (!sl.isRegistered<OrganizationRemoteDataSource>()) {
     sl.registerLazySingleton<OrganizationRemoteDataSource>(
       () => FirebaseOrganizationRemoteDataSource(
@@ -73,7 +85,6 @@ Future<void> initDependencies() async {
   if (!sl.isRegistered<BootstrapRepository>()) {
     sl.registerLazySingleton<BootstrapRepository>(
       () => BootstrapRepositoryImpl(
-        userRepository: sl<UserRepository>(),
         organizationRepository: sl<OrganizationRepository>(),
       ),
     );
@@ -138,16 +149,15 @@ Future<void> initDependencies() async {
     () => ThemeCubit(storage: sl<LocalStorageService>()),
   );
 
-  // If the user already picked a college in a previous session, pre-register
-  // the college-scoped deps so returning users never hit AuthNeedsCollegePick.
-  // Use sl<LocalStorageService>() — same instance everywhere, no double reads.
+  // Keep legacy college-scoped dependencies available for screens that still
+  // need them, without making them part of authenticated startup routing.
   final String? savedCollegeId = await sl<LocalStorageService>().getCollegeId();
   if (savedCollegeId != null && savedCollegeId.isNotEmpty) {
     await initCollegeDependencies(savedCollegeId);
   }
-  // If no college saved, leave UserRepository unregistered.
-  // AuthCubit._handleLoggedInUser() will emit AuthNeedsCollegePick,
-  // which shows CollegePickScreen → onCollegePicked() → initCollegeDependencies.
+  // If no college is saved, the legacy UserRepository remains unregistered.
+  // AuthCubit still builds a minimal universal AppUser from Firebase and lets
+  // BootstrapGate handle organization onboarding and workspace entry.
 
   // AuthCubit is a factory so each BlocProvider gets a fresh instance.
   sl.registerLazySingleton<AuthCubit>(
@@ -175,7 +185,7 @@ Future<void> initCollegeDependencies(String collegeId) async {
     () => UserRepositoryImpl(collegeId: collegeId),
   );
   sl.registerLazySingleton<GroupRepository>(
-    () => GroupRepositoryImpl(collegeId: collegeId),
+    () => GroupRepositoryImpl.legacyCollege(collegeId: collegeId),
   );
   sl.registerLazySingleton<NotificationService>(
     () => NotificationService(userRepository: sl<UserRepository>()),

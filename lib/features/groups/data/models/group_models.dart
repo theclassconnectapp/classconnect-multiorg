@@ -61,8 +61,12 @@ class GroupModel {
 
   factory GroupModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final Map<String, dynamic> data = doc.data() ?? <String, dynamic>{};
+    return GroupModel.fromMap(doc.id, data);
+  }
+
+  factory GroupModel.fromMap(String id, Map<String, dynamic> data) {
     return GroupModel(
-      id: doc.id,
+      id: id,
       name: data['name'] as String? ?? '',
       type: GroupType.fromId(data['type'] as String?),
       dept: data['dept'] as String? ?? '',

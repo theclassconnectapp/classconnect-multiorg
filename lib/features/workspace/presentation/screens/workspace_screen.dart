@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/context/active_organization_cubit.dart';
 import '../../../../core/context/active_organization_state.dart';
 import '../../../../core/context/organization_context.dart';
+import '../../../groups/presentation/screens/groups_workspace_screen.dart';
 import '../../../members/presentation/screens/members_screen.dart';
 import '../../../organization/presentation/screens/organization_selector_screen.dart';
 import '../../../structure/presentation/screens/structure_browser_screen.dart';
@@ -336,6 +337,9 @@ class _WorkspaceContent extends StatelessWidget {
   Widget build(BuildContext context) {
     if (selectedSection.id == WorkspaceNavigationIds.structure) {
       return StructureBrowserScreen(organizationContext: organizationContext);
+    }
+    if (selectedSection.id == WorkspaceNavigationIds.groups) {
+      return GroupsWorkspaceScreen(organizationContext: organizationContext);
     }
     if (selectedSection.id == WorkspaceNavigationIds.members) {
       return MembersScreen(organizationContext: organizationContext);

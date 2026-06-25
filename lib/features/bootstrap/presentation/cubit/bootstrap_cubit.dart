@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../auth/domain/entities/app_user.dart';
 import '../../domain/entities/app_bootstrap.dart';
 import '../../domain/repositories/bootstrap_repository.dart';
 import 'bootstrap_state.dart';
@@ -11,11 +12,11 @@ class BootstrapCubit extends Cubit<BootstrapState> {
 
   final BootstrapRepository _bootstrapRepository;
 
-  Future<void> load(String userId) async {
+  Future<void> load(AppUser user) async {
     emit(const BootstrapLoading());
     try {
       final AppBootstrap bootstrap = await _bootstrapRepository.loadBootstrap(
-        userId,
+        user,
       );
       if (bootstrap.hasOrganization) {
         emit(BootstrapLoaded(bootstrap));

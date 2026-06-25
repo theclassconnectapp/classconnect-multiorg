@@ -57,20 +57,39 @@ bool canModerateGroup({
 
 class GroupRepositoryImpl implements GroupRepository {
   GroupRepositoryImpl({
-    required this.collegeId,
+    required this.organizationId,
     FirebaseFirestore? firestore,
     FirebaseStorage? storage,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+  }) : _scope = _GroupRepositoryScope.organization,
+       _firestore = firestore ?? FirebaseFirestore.instance,
        _storage = storage ?? FirebaseStorage.instance;
 
-  final String collegeId;
+  GroupRepositoryImpl.legacyCollege({
+    required String collegeId,
+    FirebaseFirestore? firestore,
+    FirebaseStorage? storage,
+  }) : organizationId = collegeId,
+       _scope = _GroupRepositoryScope.legacyCollege,
+       _firestore = firestore ?? FirebaseFirestore.instance,
+       _storage = storage ?? FirebaseStorage.instance;
+
+  @override
+  final String organizationId;
+  final _GroupRepositoryScope _scope;
   final FirebaseFirestore _firestore;
   final FirebaseStorage _storage;
 
-  CollectionReference<Map<String, dynamic>> get _groups => _firestore
-      .collection(FirestoreCollections.colleges)
-      .doc(collegeId)
-      .collection(FirestoreCollections.groups);
+  CollectionReference<Map<String, dynamic>> get _groups {
+    if (_scope == _GroupRepositoryScope.legacyCollege) {
+      return _firestore
+          .collection(FirestoreCollections.colleges)
+          .doc(organizationId)
+          .collection(FirestoreCollections.groups);
+    }
+    return _firestore.collection(
+      FirestorePaths.organizationGroups(organizationId),
+    );
+  }
 
   DocumentReference<Map<String, dynamic>> _groupRef(String groupId) =>
       _groups.doc(groupId);
@@ -101,6 +120,7 @@ class GroupRepositoryImpl implements GroupRepository {
     await _firestore.runTransaction((Transaction txn) async {
       final DocumentSnapshot<Map<String, dynamic>> snap = await txn.get(ref);
       final Map<String, dynamic> groupData = <String, dynamic>{
+        'organizationId': organizationId,
         'name': '$dept $batch - General',
         'type': GroupType.general.id,
         'dept': dept,
@@ -261,6 +281,7 @@ class GroupRepositoryImpl implements GroupRepository {
         .doc(createdByUid);
     final WriteBatch batchWrite = _firestore.batch();
     batchWrite.set(group, <String, dynamic>{
+      'organizationId': organizationId,
       'name': name.trim(),
       'type': GroupType.subject.id,
       'dept': dept,
@@ -292,9 +313,66 @@ class GroupRepositoryImpl implements GroupRepository {
   }
 
   @override
+  Future<void> createGroup({
+    required String name,
+    required String createdByUid,
+    required String createdByName,
+    required String description,
+    String? structureNodeId,
+  }) async {
+    final DocumentReference<Map<String, dynamic>> group = _groups.doc();
+    final DocumentReference<Map<String, dynamic>> member = group
+        .collection(FirestoreCollections.members)
+        .doc(createdByUid);
+    final DocumentReference<Map<String, dynamic>> state = group
+        .collection(FirestoreCollections.states)
+        .doc(createdByUid);
+    final WriteBatch batchWrite = _firestore.batch();
+    batchWrite.set(group, <String, dynamic>{
+      'organizationId': organizationId,
+      'name': name.trim(),
+      'type': GroupType.subject.id,
+      'structureNodeId': structureNodeId,
+      // Legacy display fields are kept empty for migration compatibility only.
+      'dept': '',
+      'batch': '',
+      'semester': '',
+      'createdByUid': createdByUid,
+      'createdByName': createdByName,
+      'createdAt': FieldValue.serverTimestamp(),
+      'description': description.trim(),
+      'memberIds': <String>[createdByUid],
+      'admins': <String>[createdByUid],
+      'mutedUids': <String>[],
+      'studentFileSharingEnabled': true,
+      'onlyAdminsCanMessage': false,
+      'photoUrl': null,
+      'pinnedMessageId': null,
+    });
+    batchWrite.set(member, <String, dynamic>{
+      'uid': createdByUid,
+      'name': createdByName,
+      'role': 'member',
+      'joinedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    batchWrite.set(state, <String, dynamic>{
+      'uid': createdByUid,
+      'lastSeenAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await batchWrite.commit();
+  }
+
+  @override
   Stream<QuerySnapshot<Map<String, dynamic>>> streamGroupsForUser(
     AppUser user,
   ) {
+    if (_scope == _GroupRepositoryScope.organization) {
+      return _groups
+          .where('memberIds', arrayContains: user.uid)
+          .limit(50)
+          .snapshots();
+    }
+
     switch (user.role) {
       case UserRole.hod:
         return _streamGroupsForStaffScopes(user.staffScopes);
@@ -360,9 +438,12 @@ class GroupRepositoryImpl implements GroupRepository {
     required String batch,
     String? semester,
   }) {
-    final Query<Map<String, dynamic>> q = _groups
+    Query<Map<String, dynamic>> q = _groups
         .where('dept', isEqualTo: dept)
         .where('batch', isEqualTo: batch);
+    if (semester != null && semester.isNotEmpty) {
+      q = q.where('semester', isEqualTo: semester);
+    }
     return q
         // TODO: implement pagination - limited to 50 for now
         .limit(50)
@@ -786,7 +867,9 @@ class GroupRepositoryImpl implements GroupRepository {
     required PlatformFile file,
   }) async {
     final String ext = file.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
-    final Reference ref = _storage.ref('groupPhotos/$groupId.$ext');
+    final Reference ref = _storage.ref(
+      'organizations/$organizationId/groupPhotos/$groupId.$ext',
+    );
     final SettableMetadata metadata = SettableMetadata(
       contentType: ext == 'png' ? 'image/png' : 'image/jpeg',
     );
@@ -842,6 +925,28 @@ class _UploadCancelledException implements Exception {
 
   @override
   String toString() => 'Upload cancelled';
+}
+
+enum _GroupRepositoryScope { organization, legacyCollege }
+
+class FirebaseGroupRepositoryFactory implements GroupRepositoryFactory {
+  FirebaseGroupRepositoryFactory({
+    FirebaseFirestore? firestore,
+    FirebaseStorage? storage,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _storage = storage ?? FirebaseStorage.instance;
+
+  final FirebaseFirestore _firestore;
+  final FirebaseStorage _storage;
+
+  @override
+  GroupRepository createForOrganization(String organizationId) {
+    return GroupRepositoryImpl(
+      organizationId: organizationId,
+      firestore: _firestore,
+      storage: _storage,
+    );
+  }
 }
 
 class _ProgressMultipartRequest extends http.MultipartRequest {

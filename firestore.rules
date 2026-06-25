@@ -1,9 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ── Shared helpers ──────────────────────────────────────────────
+
     function signedIn() {
       return request.auth != null;
     }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // ── Legacy college helpers (unchanged) ──────────────────────────
 
     function hasCollegeClaim(collegeId) {
       return signedIn() && request.auth.token.collegeId == collegeId;
@@ -44,6 +53,125 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/colleges/$(collegeId)/groups/$(groupId)/members/$(request.auth.uid));
     }
 
+    // ── MultiOrg helpers ────────────────────────────────────────────
+
+    function membershipPath(organizationId, uid) {
+      return /databases/$(database)/documents/organizations/$(organizationId)/members/$(uid);
+    }
+
+    function isActiveMember(organizationId) {
+      return signedIn()
+        && exists(membershipPath(organizationId, request.auth.uid))
+        && get(membershipPath(organizationId, request.auth.uid)).data.status == 'active';
+    }
+
+    function memberRole(organizationId) {
+      return get(membershipPath(organizationId, request.auth.uid)).data.role;
+    }
+
+    function isAdmin(organizationId) {
+      return isActiveMember(organizationId)
+        && memberRole(organizationId) in ['owner', 'admin'];
+    }
+
+    // ── COLLECTION GROUP: members ───────────────────────────────────
+    //
+    // This is what fixes your permission-denied error.
+    // Allows: collectionGroup('members').where('userId', ==, uid)
+    //
+    // The rule checks resource.data.userId == request.auth.uid which
+    // matches the query constraint, so Firestore can prove every
+    // returned document belongs to the requesting user only.
+
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // ── COLLECTION GROUP: invitations ───────────────────────────────
+    //
+    // Required for redeemInvitationCode() collection group query.
+    // Only active invitations are readable — no listing all invitations.
+
+    match /{path=**}/invitations/{invitationId} {
+      allow read: if signedIn()
+        && resource.data.isActive == true;
+      allow write: if false; // writes handled under /organizations path below
+    }
+
+    // ── MultiOrg: organizations ─────────────────────────────────────
+
+    match /organizations/{organizationId} {
+      allow read: if isActiveMember(organizationId);
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin(organizationId)
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+
+      match /config/{configId} {
+        allow read: if isActiveMember(organizationId);
+        allow write: if isAdmin(organizationId);
+      }
+
+      match /members/{memberId} {
+        // User always reads their own membership
+        allow read: if isSelf(memberId);
+        // Active members can see the directory
+        allow read: if isActiveMember(organizationId);
+        // Self-join via invitation — cannot set owner/admin role
+        allow create: if isSelf(memberId)
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.organizationId == organizationId
+          && !(request.resource.data.role in ['owner', 'admin'])
+          && request.resource.data.status == 'active';
+        // Admins manage all memberships
+        allow create, update, delete: if isAdmin(organizationId);
+        // Allow usedCount-only update during invitation redemption transaction
+        allow update: if isSelf(memberId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['usedCount']);
+      }
+
+      match /invitations/{invitationId} {
+        allow read: if isActiveMember(organizationId);
+        allow create, delete: if isAdmin(organizationId);
+        // Allow usedCount increment during redemption transaction
+        allow update: if isAdmin(organizationId)
+          || (signedIn()
+              && resource.data.isActive == true
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['usedCount'])
+              && request.resource.data.usedCount == resource.data.usedCount + 1);
+      }
+
+      match /groups/{groupId} {
+        allow read: if isActiveMember(organizationId);
+        allow create: if isActiveMember(organizationId)
+          && request.resource.data.organizationId == organizationId;
+        allow update: if isActiveMember(organizationId)
+          && resource.data.organizationId == organizationId;
+        allow delete: if isAdmin(organizationId)
+          || (isActiveMember(organizationId)
+              && resource.data.createdByUid == request.auth.uid);
+
+        match /members/{memberUid} {
+          allow read, write: if isActiveMember(organizationId);
+        }
+        match /messages/{messageId} {
+          allow read, write: if isActiveMember(organizationId);
+        }
+        match /files/{fileId} {
+          allow read, write: if isActiveMember(organizationId);
+        }
+        match /states/{uid} {
+          allow read, write: if isSelf(uid) && isActiveMember(organizationId);
+        }
+      }
+    }
+
+    // ── Legacy: colleges (completely unchanged) ─────────────────────
+
     match /colleges/{collegeId} {
       allow read: if signedIn();
       allow write: if false;
@@ -76,21 +204,20 @@ service cloud.firestore {
           allow read: if signedIn();
           allow write: if signedIn() && isGroupMember(collegeId, groupId);
         }
-
         match /messages/{messageId} {
           allow read, write: if signedIn();
         }
-
         match /files/{fileId} {
           allow read, write: if signedIn();
         }
-
         match /states/{uid} {
           allow read, write: if signedIn()
             && request.auth.uid == uid;
         }
       }
     }
+
+    // ── Universal user profile (unchanged) ─────────────────────────
 
     match /users/{uid} {
       allow read, write: if request.auth != null

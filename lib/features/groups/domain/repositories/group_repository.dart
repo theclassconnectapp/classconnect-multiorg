@@ -7,7 +7,13 @@ import 'package:file_picker/file_picker.dart';
 import '../../../auth/domain/entities/app_user.dart';
 import '../../data/models/group_models.dart';
 
+abstract class GroupRepositoryFactory {
+  GroupRepository createForOrganization(String organizationId);
+}
+
 abstract class GroupRepository {
+  String get organizationId;
+
   String generalGroupId({
     required String dept,
     required String batch,
@@ -39,6 +45,14 @@ abstract class GroupRepository {
     required String createdByUid,
     required String createdByName,
     required String description,
+  });
+
+  Future<void> createGroup({
+    required String name,
+    required String createdByUid,
+    required String createdByName,
+    required String description,
+    String? structureNodeId,
   });
 
   Stream<QuerySnapshot<Map<String, dynamic>>> streamGroupsForUser(AppUser user);

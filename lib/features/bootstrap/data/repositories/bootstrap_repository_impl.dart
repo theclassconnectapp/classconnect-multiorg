@@ -1,6 +1,5 @@
 import '../../../../core/context/organization_context.dart';
 import '../../../auth/domain/entities/app_user.dart';
-import '../../../auth/domain/repositories/user_repository.dart';
 import '../../../organization/domain/entities/organization.dart';
 import '../../../organization/domain/entities/organization_config.dart';
 import '../../../organization/domain/entities/organization_membership.dart';
@@ -9,23 +8,14 @@ import '../../domain/entities/app_bootstrap.dart';
 import '../../domain/repositories/bootstrap_repository.dart';
 
 class BootstrapRepositoryImpl implements BootstrapRepository {
-  const BootstrapRepositoryImpl({
-    required this.userRepository,
-    required this.organizationRepository,
-  });
+  const BootstrapRepositoryImpl({required this.organizationRepository});
 
-  final UserRepository userRepository;
   final OrganizationRepository organizationRepository;
 
   @override
-  Future<AppBootstrap> loadBootstrap(String userId) async {
-    final AppUser? user = await userRepository.getUser(userId);
-    if (user == null) {
-      throw StateError('User profile not found for $userId');
-    }
-
+  Future<AppBootstrap> loadBootstrap(AppUser user) async {
     final List<OrganizationMembership> memberships =
-        await organizationRepository.getUserMemberships(userId);
+        await organizationRepository.getUserMemberships(user.uid);
     final List<OrganizationContext> availableContexts =
         await _loadAvailableContexts(memberships);
 

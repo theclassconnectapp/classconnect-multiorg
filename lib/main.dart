@@ -10,8 +10,6 @@ import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/auth/presentation/screens/auth_gate.dart';
 import 'firebase_options.dart';
 import 'core/presentation/controllers/theme_cubit.dart';
-import 'features/groups/domain/repositories/group_repository.dart';
-import 'shared/widgets/in_app_notification_banner.dart';
 
 const String _googleWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
@@ -19,7 +17,7 @@ const String _googleWebClientId = String.fromEnvironment(
 );
 
 const String _fallbackGoogleWebClientId =
-    '703382214228-r8psaei6tcq2c5hairjiractfjh79h5a.apps.googleusercontent.com';
+    'your-web-client-id';
 
 const String _environmentName = String.fromEnvironment(
   'ENVIRONMENT',
@@ -45,6 +43,7 @@ class ClassConnectBootApp extends StatefulWidget {
 class _ClassConnectBootAppState extends State<ClassConnectBootApp> {
   bool _ready = false;
   String? _error;
+  bool _initialized = false;
 
   @override
   void initState() {
@@ -58,20 +57,22 @@ class _ClassConnectBootAppState extends State<ClassConnectBootApp> {
       _error = null;
     });
     try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 12));
-
-      final String? clientId = _googleWebClientId.isNotEmpty
-          ? _googleWebClientId
-          : (_fallbackGoogleWebClientId.contains('your-web-client-id')
-                ? null
-                : _fallbackGoogleWebClientId);
-
-      await GoogleSignIn.instance
-          .initialize(serverClientId: clientId)
-          .timeout(const Duration(seconds: 10));
-
+      if (Firebase.apps.isEmpty) {
+        if (!_initialized) {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          ).timeout(const Duration(seconds: 12));
+          final String? clientId = _googleWebClientId.isNotEmpty
+              ? _googleWebClientId
+              : (_fallbackGoogleWebClientId.contains('your-web-client-id')
+                    ? null
+                    : _fallbackGoogleWebClientId);
+          await GoogleSignIn.instance
+              .initialize(serverClientId: clientId)
+              .timeout(const Duration(seconds: 10));
+          _initialized = true;
+        }
+      }
       await initDependencies();
 
       if (!mounted) return;
@@ -141,20 +142,6 @@ class _ClassConnectBootAppState extends State<ClassConnectBootApp> {
             darkTheme: AppTheme.dark,
             themeMode: themeMode,
             home: const AuthGate(),
-            builder: (context, child) {
-              return BlocBuilder<AuthCubit, AuthState>(
-                builder: (context, authState) {
-                  if (authState is AuthAuthenticated) {
-                    return InAppNotificationBanner(
-                      user: authState.user,
-                      groupRepository: sl<GroupRepository>(),
-                      child: child ?? const SizedBox.shrink(),
-                    );
-                  }
-                  return child ?? const SizedBox.shrink();
-                },
-              );
-            },
           );
         },
       ),

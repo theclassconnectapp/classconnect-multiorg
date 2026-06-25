@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -6,19 +5,7 @@ import '../../../../core/animation/motion.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../bootstrap/presentation/screens/bootstrap_gate.dart';
-import '../../../college/presentation/screens/platform_pick_screen.dart';
-import '../../../college/domain/repositories/college_repository.dart'
-    as college_domain;
-import '../../../dashboard/presentation/screens/welcome_screen.dart';
-import '../../../tuition/presentation/screens/home_shell.dart';
-import '../../domain/entities/app_user.dart';
-import '../../domain/entities/user_role.dart';
-import '../../domain/repositories/user_repository.dart';
-import '../../domain/usecases/verify_role_code.dart';
 import '../controllers/auth_controller.dart';
-import 'role_pick_screen.dart';
-import 'role_code_screen.dart';
-import 'profile_setup_screen.dart';
 import 'splash_screen.dart';
 
 /// Single source of truth for which screen is shown.
@@ -40,42 +27,11 @@ class AuthGate extends StatelessWidget {
           return const _SignInScreen();
         }
 
-        // 3. Signed in but no college chosen (truly first-time ever).
-        if (state is AuthNeedsCollegePick) {
-          return PlatformPickScreen(
-            onCollegePicked: (collegeId) =>
-                context.read<AuthCubit>().onCollegePicked(collegeId),
-            onTuitionPicked: () => context.read<AuthCubit>().onTuitionPicked(),
-          );
-        }
-
-        if (state is AuthNeedsTuitionHome) {
-          return HomeShell(user: state.user);
-        }
-
-        // 4. College chosen but no Firestore profile → full onboarding.
-        if (state is AuthNeedsProfileSetup) {
-          return _OnboardingFlow(firebaseUser: state.firebaseUser);
-        }
-
-        if (state is AuthNeedsWelcomeBack) {
-          return WelcomeScreen(
-            user: state.user,
-            onDone: () => context.read<AuthCubit>().welcomeBackSeen(),
-          );
-        }
-
-        // 5. Fully authenticated.
+        // 3. Every authenticated Firebase user enters MultiOrg bootstrap.
         if (state is AuthAuthenticated) {
-          sl<NotificationService>().initialize(uid: state.user.uid);
-          if (state.isNewUser) {
-            // Brand-new user just finished setup → welcome splash then dashboard.
-            return WelcomeScreen(
-              user: state.user,
-              onDone: () => context.read<AuthCubit>().welcomeSeen(),
-            );
+          if (sl.isRegistered<NotificationService>()) {
+            sl<NotificationService>().initialize(uid: state.user.uid);
           }
-          // Returning user → load MultiOrg bootstrap before entering workspace.
           return BootstrapGate(user: state.user);
         }
 
@@ -84,85 +40,6 @@ class AuthGate extends StatelessWidget {
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// _OnboardingFlow — first-time only
-// RolePickScreen → RoleCodeScreen (non-students) → ProfileSetupScreen
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _OnboardingFlow extends StatefulWidget {
-  const _OnboardingFlow({required this.firebaseUser});
-  final User firebaseUser;
-
-  @override
-  State<_OnboardingFlow> createState() => _OnboardingFlowState();
-}
-
-class _OnboardingFlowState extends State<_OnboardingFlow> {
-  _OnboardingStep _step = _OnboardingStep.rolePick;
-  UserRole? _pickedRole;
-
-  void _onRolePicked(UserRole role) {
-    setState(() {
-      _pickedRole = role;
-      _step = role == UserRole.student
-          ? _OnboardingStep.profileSetup
-          : _OnboardingStep.roleCode;
-    });
-  }
-
-  void _backToRolePick() {
-    setState(() {
-      _step = _OnboardingStep.rolePick;
-      _pickedRole = null;
-    });
-  }
-
-  void _backToRoleCode() {
-    setState(() => _step = _OnboardingStep.roleCode);
-  }
-
-  Future<void> _finish(AppUser profile) async {
-    final UserRepository userRepo = sl<UserRepository>();
-    await userRepo.saveUser(profile);
-    if (!mounted) return;
-    context.read<AuthCubit>().onProfileSaved(profile);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    switch (_step) {
-      case _OnboardingStep.rolePick:
-        return RolePickScreen(onRoleSelected: _onRolePicked);
-
-      case _OnboardingStep.roleCode:
-        return RoleCodeScreen(
-          role: _pickedRole!,
-          verifyRoleCode: sl<VerifyRoleCode>(),
-          onRoleVerified: (UserRole role) {
-            setState(() {
-              _pickedRole = role;
-              _step = _OnboardingStep.profileSetup;
-            });
-          },
-          onBack: _backToRolePick,
-        );
-
-      case _OnboardingStep.profileSetup:
-        return ProfileSetupScreen(
-          role: _pickedRole!,
-          firebaseUser: widget.firebaseUser,
-          collegeRepository: sl<college_domain.CollegeRepository>(),
-          onSaved: _finish,
-          onBack: _pickedRole == UserRole.student
-              ? _backToRolePick
-              : _backToRoleCode,
-        );
-    }
-  }
-}
-
-enum _OnboardingStep { rolePick, roleCode, profileSetup }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // _SignInScreen — with smooth fade+slide entrance
