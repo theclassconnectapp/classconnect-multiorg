@@ -1,0 +1,30 @@
+# Git Status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	AI_CONTEXT/
+
+nothing added to commit but untracked files present (use "git add" to track)
+
+# Current Branch
+main
+
+# Recent Commits
+f0f7048 feat: establish multi-org startup workspace and groups
+e84d0b7 feat: add multi-org members structure and workspace frontend
+abf1484 fix: changes in auth gate
+304fd11 fix: use official Google G logo asset instead of hand-painted approximation
+bc66726 fix: keyboard overflow on college picker access code field
+24dcd73 fix: silently handle Google sign-in cancellation, return to login screen
+14d0ead fix: hide Copy action for file/media messages in long-press menu
+8809d29 fix: replace remote Google sign-in icon with local CustomPainter, remove network dependency
+f5d1e0a feat: polish video viewer with themed chewie controls, error retry, lifecycle pause
+b94c523 fix: add Firestore rules for top-level users collection and AI session history
+
+# Remotes
+origin	https://github.com/theclassconnectapp/classconnect-multiorg.git (fetch)
+origin	https://github.com/theclassconnectapp/classconnect-multiorg.git (push)
+origin-disabled	https://github.com/theclassconnectapp/classconnect.git (fetch)
+origin-disabled	https://github.com/theclassconnectapp/classconnect.git (push)
